@@ -1,0 +1,36 @@
+services:
+  ncg-proxy:
+    image: ncg-proxy:latest
+    container_name: ncg-proxy
+    networks: [sandbox-net]
+    ports: ["3100:3100"]
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - HTTPS_PROXY=http://host.docker.internal:3128
+      - HTTP_PROXY=http://host.docker.internal:3128
+      - NO_PROXY=localhost,127.0.0.1,ncg-proxy
+    tmpfs:
+      - /app/data
+
+  scheduler:
+    image: sandbox-scheduler:latest
+    container_name: sandbox-scheduler
+    networks: [sandbox-net]
+    ports: ["4000:4000"]
+    environment:
+      - NCG_URL=http://ncg-proxy:3100
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - WORKSPACES_HOST_PATH=${WORKSPACES_HOST_PATH:-/Users/josh/Developer}
+      - CLAUDE_CODE_OAUTH_TOKEN=${CLAUDE_CODE_OAUTH_TOKEN:-}
+      - CLAUDE_CREDENTIALS_JSON=${CLAUDE_CREDENTIALS_JSON:-}
+      - HTTPS_PROXY=http://host.docker.internal:3128
+      - HTTP_PROXY=http://host.docker.internal:3128
+      - NO_PROXY=localhost,127.0.0.1,ncg-proxy
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - ncg-proxy
+
+networks:
+  sandbox-net:
+    name: sandbox-net

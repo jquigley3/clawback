@@ -1,0 +1,1 @@
+Use the the-new-claw orchestrator at /Users/josh/Developer/my-sandbox/the-new-claw to launch a session named "eval-02" with workspace /Users/josh/Developer/my-sandbox/eval-workspace and the prompt "Say hello and list the files in /workspace". Wait for it to complete, then show its output.
