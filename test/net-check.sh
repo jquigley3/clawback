@@ -7,8 +7,9 @@
 
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"   # the-new-claw root
-NCG_ROOT="$(cd "$(dirname "$0")/../../ncg" && pwd)"  # sibling ncg repo
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"         # the-new-claw root
+NCG_ROOT="$(cd "$(dirname "$0")/../../ncg" && pwd)"          # sibling ncg repo
+PERMIT_ROOT="$(cd "$(dirname "$0")/../../permit-crab" && pwd)"  # sibling permit-crab repo
 TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
 COMPOSE="docker compose -f $TEST_DIR/docker-compose.test.yml"
 PASS=0
@@ -60,13 +61,13 @@ if $BUILD; then
   info "Building images..."
   echo "  → echo-server"
   docker build -q -t echo-server:latest "$REPO_ROOT/echo-server" > /dev/null
-  echo "  → permit"
-  (cd "$REPO_ROOT/permit" && npm run build > /dev/null 2>&1)
+  echo "  → permit-crab"
+  (cd "$PERMIT_ROOT" && npm run build > /dev/null 2>&1)
   docker build -q \
     --build-arg HTTP_PROXY=http://host.docker.internal:3128 \
     --build-arg HTTPS_PROXY=http://host.docker.internal:3128 \
     --build-arg NO_PROXY=localhost,127.0.0.1 \
-    -t permit:latest "$REPO_ROOT/permit" > /dev/null
+    -t permit-crab:latest "$PERMIT_ROOT" > /dev/null
   echo "  → ncg-proxy"
   (cd "$NCG_ROOT" && npm run build > /dev/null 2>&1)
   docker build -q \
@@ -85,7 +86,7 @@ $COMPOSE up -d 2>/dev/null
 info "Waiting for containers to be running..."
 wait_healthy test-ncg-proxy 15
 wait_healthy test-echo-server 10
-wait_healthy test-permit 15
+wait_healthy test-permit-crab 15
 wait_healthy test-netcheck 10
 ok "All containers running"
 
@@ -294,12 +295,12 @@ else
   info "Skipping check 13 (earlier checks failed)"
 fi
 
-# ── permit service checks ─────────────────────────────────────────────────────
+# ── permit-crab service checks ────────────────────────────────────────────────
 
 # Check 14: permit agent API health reachable from netcheck (on internal net)
 info "Check 14: permit agent API reachable on test-net (port 5000)"
 sleep 1  # give permit a moment to start
-status=$(exec_curl test-netcheck http://permit:5000/health)
+status=$(exec_curl test-netcheck http://permit-crab:5000/health)
 if [[ "$status" == "200" ]]; then
   ok "permit agent API /health → HTTP $status"
 else
@@ -308,7 +309,7 @@ fi
 
 # Check 15: permit admin API health reachable from netcheck (on internal net)
 info "Check 15: permit admin API reachable on test-net (port 5001)"
-status=$(exec_curl test-netcheck http://permit:5001/health)
+status=$(exec_curl test-netcheck http://permit-crab:5001/health)
 if [[ "$status" == "200" ]]; then
   ok "permit admin API /health → HTTP $status"
 else
@@ -342,7 +343,7 @@ else
   fail "Could not create session for permit test"
 fi
 
-permit_req_body=$(exec_curl_body test-netcheck http://permit:5000/requests \
+permit_req_body=$(exec_curl_body test-netcheck http://permit-crab:5000/requests \
   -X POST -H "Content-Type: application/json" \
   -d "{
     \"service_name\": \"Echo Server\",
@@ -367,7 +368,7 @@ fi
 
 # Check 18: request appears in admin API pending list
 info "Check 18: request appears in admin API"
-admin_list=$(exec_curl_body test-netcheck "http://permit:5001/api/requests?status=pending")
+admin_list=$(exec_curl_body test-netcheck "http://permit-crab:5001/api/requests?status=pending")
 if echo "$admin_list" | grep -q "$permit_req_id"; then
   ok "Request $permit_req_id visible in admin pending list"
 else
@@ -376,7 +377,7 @@ fi
 
 # Check 19: test harness approves the request via admin API
 info "Check 19: test harness approves request with token"
-approve_body=$(exec_curl_body test-netcheck "http://permit:5001/api/requests/$permit_req_id/approve" \
+approve_body=$(exec_curl_body test-netcheck "http://permit-crab:5001/api/requests/$permit_req_id/approve" \
   -X POST -H "Content-Type: application/json" \
   -d '{"header_values": {"Authorization": "Bearer test-token-123"}}')
 approve_ok=$(echo "$approve_body" | docker exec -i test-netcheck sh -c \
@@ -392,7 +393,7 @@ fi
 
 # Check 20: agent polls request status and gets approved + port
 info "Check 20: agent polls request status → approved with port"
-poll_body=$(exec_curl_body test-netcheck "http://permit:5000/requests/$permit_req_id")
+poll_body=$(exec_curl_body test-netcheck "http://permit-crab:5000/requests/$permit_req_id")
 poll_status=$(echo "$poll_body" | docker exec -i test-netcheck sh -c \
   'cat | grep -o "\"status\":\"[^\"]*\"" | cut -d\" -f4' 2>/dev/null || true)
 poll_port=$(echo "$poll_body" | docker exec -i test-netcheck sh -c \
