@@ -1,0 +1,48 @@
+services:
+  ncg-proxy:
+    image: ncg-proxy:latest
+    container_name: test-ncg-proxy
+    networks: [test-net]
+    ports:
+      - "3100:3100"
+      - "4000-4099:4000-4099"
+    environment:
+      - ANTHROPIC_API_KEY=test-placeholder
+      - NO_PROXY=localhost,127.0.0.1,ncg-proxy,echo-server,permit
+      - PORT_RANGE_START=4000
+      - PORT_RANGE_END=4099
+    tmpfs:
+      - /app/data
+
+  echo-server:
+    image: echo-server:latest
+    container_name: test-echo-server
+    networks: [test-net]
+    environment:
+      - ECHO_TOKEN=test-token-123
+
+  permit:
+    image: permit:latest
+    container_name: test-permit
+    networks: [test-net]
+    ports:
+      - "5001:5001"   # admin API (host-accessible for CLI and test harness)
+      # port 5000 (agent-facing) is NOT mapped — only reachable within test-net
+    environment:
+      - NCG_URL=http://ncg-proxy:3100
+      - NCG_INTERNAL_HOST=ncg-proxy
+    tmpfs:
+      - /app/data
+    depends_on:
+      - ncg-proxy
+
+  # Minimal container we can exec into to probe the network
+  netcheck:
+    image: curlimages/curl:latest
+    container_name: test-netcheck
+    networks: [test-net]
+    entrypoint: ["sh", "-c", "sleep infinity"]
+
+networks:
+  test-net:
+    name: test-net
